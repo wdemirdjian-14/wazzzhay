@@ -94,8 +94,17 @@ export function reminderIcs(hour) {
     "SUMMARY:Leçon d'arménien — Wazzzhay",
     "DESCRIPTION:3 minutes d'arménien : https://wazzzhay.walautao.fr",
     "URL:https://wazzzhay.walautao.fr",
-    "BEGIN:VALARM", "TRIGGER:PT0M", "ACTION:DISPLAY", "DESCRIPTION:Leçon d'arménien", "END:VALARM",
+    "BEGIN:VALARM", "TRIGGER:PT0S", "ACTION:DISPLAY", "DESCRIPTION:Leçon d'arménien", "END:VALARM",
     "END:VEVENT", "END:VCALENDAR"
   ];
-  return "data:text/calendar;charset=utf-8," + encodeURIComponent(lines.join("\r\n"));
+  return lines.join("\r\n");
+}
+
+// Safari sur iPhone refuse de naviguer vers une URL « data: » et ignore l'attribut
+// « download » : on passe par un blob, que le Calendrier sait ouvrir.
+let icsUrl = null;
+export function reminderIcsUrl(hour) {
+  if (icsUrl) URL.revokeObjectURL(icsUrl);
+  icsUrl = URL.createObjectURL(new Blob([reminderIcs(hour)], { type: "text/calendar;charset=utf-8" }));
+  return icsUrl;
 }

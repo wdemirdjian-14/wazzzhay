@@ -358,7 +358,7 @@ function viewMe() {
   app.innerHTML = chrome("moi", body);
 
   const q = id => document.getElementById(id);
-  q("ics").href = N.reminderIcs(s.reminderHour);
+  q("ics").href = N.reminderIcsUrl(s.reminderHour);
 
   q("tg-rem").onclick = async () => {
     if (!s.reminderOn) {
@@ -370,7 +370,7 @@ function viewMe() {
     } else { S.setSetting("reminderOn", false); toast("Rappel désactivé"); }
     viewMe();
   };
-  q("hr").onchange = e => { S.setSetting("reminderHour", +e.target.value); N.scheduleWhileOpen(); q("ics").href = N.reminderIcs(+e.target.value); toast("Heure enregistrée"); };
+  q("hr").onchange = e => { S.setSetting("reminderHour", +e.target.value); N.scheduleWhileOpen(); q("ics").href = N.reminderIcsUrl(+e.target.value); toast("Heure enregistrée"); };
   q("test-notif").onclick = async () => { const r = await N.testNotification(); if (r !== "granted") toast("Autorise les notifications pour tester"); };
   q("tg-audio").onclick = () => { S.setSetting("audio", !s.audio); viewMe(); };
   q("tg-script").onclick = () => { S.setSetting("script", !s.script); viewMe(); };
@@ -378,9 +378,12 @@ function viewMe() {
   q("nm2").onchange = e => { if (e.target.value.trim()) { S.setName(e.target.value); toast("Prénom enregistré"); } };
   q("install")?.addEventListener("click", async () => { installEvent?.prompt(); installEvent = null; });
   q("exp").onclick = () => {
+    // blob plutôt que « data: » : c'est le seul format que Safari iOS accepte d'ouvrir
+    const url = URL.createObjectURL(new Blob([S.exportJson()], { type: "application/json" }));
     const a = document.createElement("a");
-    a.href = "data:application/json;charset=utf-8," + encodeURIComponent(S.exportJson());
-    a.download = `wazzzhay-${S.today()}.json`; a.click();
+    a.href = url; a.download = `wazzzhay-${S.today()}.json`; a.rel = "noopener";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
   };
   q("imp").onclick = () => q("file").click();
   q("file").onchange = async e => {
