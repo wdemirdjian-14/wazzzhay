@@ -102,6 +102,12 @@ sudo bash /tmp/installer-wazzzhay.sh
 sudo bash /var/www/wazzzhay/deploy/activer-deploiement-auto.sh
 ```
 
+> `raw.githubusercontent.com` garde les fichiers en cache **5 minutes**. Si tu viens de
+> corriger le script et que tu le relances aussitôt, tu récupères l'ancienne version.
+> Dans ce cas, remplace `main` par le SHA du commit dans l'URL : il n'est jamais mis en cache.
+
+L'installateur est **relançable** : il reprend où il s'est arrêté sans rien casser.
+
 Le second script affiche quatre valeurs à coller dans **Settings → Secrets and variables → Actions**
 du dépôt : `VPS_HOST`, `VPS_PORT`, `VPS_KNOWN_HOSTS`, `VPS_SSH_KEY`.
 
