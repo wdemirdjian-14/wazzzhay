@@ -26,7 +26,7 @@ function blank() {
   return {
     name: "", createdAt: Date.now(), xp: 0, streak: 0, bestStreak: 0, lastDay: "",
     days: {}, items: {}, lessons: {}, history: [], games: {},
-    settings: { goal: GOAL_DEFAULT, reminderOn: false, reminderHour: 19, audio: true, script: true },
+    settings: { goal: GOAL_DEFAULT, reminderOn: false, reminderHour: 19, audio: true, script: true, voiceMode: "auto" },
     notifiedOn: ""
   };
 }

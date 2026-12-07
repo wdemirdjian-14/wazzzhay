@@ -43,11 +43,35 @@ celui des familles arméniennes de France — on dit *parev*, *shnorhagal em*, *
 Le type d'exercice **dépend de ta maîtrise** : on reconnaît d'abord, on produit ensuite.
 C'est ce qui fait monter en compétence au lieu de tourner en rond.
 
-### La voix
+### La voix — pourquoi elle est turque
 
-L'app utilise la synthèse vocale du téléphone. Si une voix arménienne (`hy`) est installée,
-elle lit l'écriture arménienne ; sinon elle lit la phonétique avec une voix française —
-ce qui reste très proche, puisque la phonétique est écrite « à la française ».
+**Ni Apple ni Google ne fournissent de voix arménienne.** Sur un Mac on trouve 180 voix et
+pas une seule en `hy`. Lire l'arménien avec une voix française donne un résultat inutilisable :
+le français ne prononce jamais le `h`, or il est partout en arménien (*հայ*, *հաց*, *շնորհակալ*).
+
+L'app transcrit donc l'écriture arménienne en **orthographe turque** et la fait lire par une
+voix turque. Ce n'est pas un bricolage : l'arménien occidental s'est parlé des siècles durant
+dans le même espace que le turc, et l'orthographe turque est phonétique et couvre presque tous
+ses sons.
+
+| arménien | turc | son |
+|---|---|---|
+| ը | `ı` | le e muet, exactement |
+| շ | `ş` | ch |
+| ջ · չ | `ç` | tch |
+| ճ | `c` | dj |
+| հ · խ | `h` | h soufflé |
+| ու | `u` | ou |
+
+`Շնորհակալ եմ` → `şnorhagal yem` · `Ջուր կ'ուզեմ` → `çur guzem` · `Ո՞ւր է կայարանը` → `ur e gayaranı`
+
+L'accent tonique tombe sur la dernière syllabe dans les deux langues, ce qui aide encore.
+La transcription est dans `toTurkish()`, `js/audio.js`. Réglages → *Quelle voix* permet de
+comparer et de choisir ; si l'appareil a une vraie voix arménienne, elle est préférée d'office.
+
+Ce qui n'existe pas, et pourquoi : il n'y a **aucune base libre d'enregistrements de mots en
+arménien occidental**. Forvo interdit la mise en cache depuis 2019, les voix neuronales libres
+(Piper `hy_AM`) sont en arménien **oriental** — elles diraient *barev* au lieu de *parev*.
 
 ## Développement
 

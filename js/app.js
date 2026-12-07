@@ -5,12 +5,15 @@
 import { UNITS, LESSONS, DIALOGUES, ALL_ITEMS, ALPHABET } from "../data/content.js";
 import * as S from "./store.js";
 import { makeSession, makeBlitz, makePairs, checkText, shuffle, norm } from "./engine.js";
-import { initAudio, speak, stopSpeaking, hasArmenianVoice, audioAvailable } from "./audio.js";
+import { initAudio, speak, stopSpeaking, hasArmenianVoice, hasTurkishVoice,
+         audioAvailable, autoMode, toTurkish, voiceNames, onVoicesReady } from "./audio.js";
 import * as N from "./notify.js";
 
 const app = document.getElementById("app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const vibrate = ms => { try { navigator.vibrate?.(ms); } catch {} };
+// Toute lecture passe par ici : le mode de voix choisi dans les réglages s'applique partout.
+const dire = (item, opts = {}) => speak(item, { mode: S.settings().voiceMode || "auto", ...opts });
 const fmtSecs = s => (s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")}`);
 
 let installEvent = null;
@@ -227,7 +230,7 @@ function viewAlphabet() {
   </div>`;
   app.innerHTML = chrome("lecons", body);
   app.querySelectorAll("[data-letter]").forEach(row => {
-    row.onclick = () => { const l = ALPHABET[+row.dataset.letter]; speak({ hy: l.hy.split(" ")[1] || l.hy, ph: l.ph }); };
+    row.onclick = () => { const l = ALPHABET[+row.dataset.letter]; dire({ hy: l.hy.split(" ")[1] || l.hy, ph: l.ph }); };
   });
 }
 
@@ -309,10 +312,26 @@ function viewMe() {
     <div class="card stack flat">
       <h3>Réglages</h3>
       <div class="switch">
-        <span class="lab"><b>Voix</b><small>${!audioAvailable() ? "Synthèse vocale indisponible"
-          : hasArmenianVoice() ? "Voix arménienne détectée 🎉" : "Pas de voix arménienne : la phonétique est lue en français"}</small></span>
+        <span class="lab"><b>Lire à voix haute</b><small>${audioAvailable() ? "Prononciation automatique des mots" : "Synthèse vocale indisponible sur cet appareil"}</small></span>
         <button class="toggle ${s.audio ? "on" : ""}" id="tg-audio" aria-label="Activer la voix"></button>
       </div>
+      <div class="field">
+        <label for="vm">Quelle voix</label>
+        <select id="vm">
+          <option value="auto" ${s.voiceMode === "auto" ? "selected" : ""}>Automatique — ${
+            { hy: "voix arménienne", tr: "voix turque", fr: "voix française", none: "aucune voix" }[autoMode()]}</option>
+          ${hasArmenianVoice() ? `<option value="hy" ${s.voiceMode === "hy" ? "selected" : ""}>Voix arménienne (${esc(voiceNames().hy)})</option>` : ""}
+          ${hasTurkishVoice() ? `<option value="tr" ${s.voiceMode === "tr" ? "selected" : ""}>Voix turque — recommandée (${esc(voiceNames().tr)})</option>` : ""}
+          <option value="fr" ${s.voiceMode === "fr" ? "selected" : ""}>Voix française${voiceNames().fr ? ` (${esc(voiceNames().fr)})` : ""}</option>
+        </select>
+      </div>
+      <button class="btn btn-ghost btn-sm" id="test-voix" style="width:auto">▶ Écouter trois phrases</button>
+      <p class="muted" style="font-size:.78rem">
+        ${hasArmenianVoice() ? "Ton appareil a une voix arménienne : profite." : `Aucun téléphone ne propose de voix arménienne.
+        La voix française ne prononce pas le « h », omniprésent en arménien. La <b>voix turque</b> le dit, ainsi que
+        ş, ç, ı — presque tous les sons de l'arménien occidental. Elle lit
+        « Շնորհակալ եմ » comme <i>${esc(toTurkish("Շնորհակալ եմ"))}</i>. Écoute les trois phrases et garde ce qui sonne le mieux.`}
+      </p>
       <div class="switch">
         <span class="lab"><b>Afficher l'écriture arménienne</b><small>Désactive pour ne travailler qu'en phonétique</small></span>
         <button class="toggle ${s.script ? "on" : ""}" id="tg-script" aria-label="Afficher l'écriture"></button>
@@ -360,6 +379,11 @@ function viewMe() {
   const q = id => document.getElementById(id);
   q("ics").href = N.reminderIcsUrl(s.reminderHour);
 
+  // Si les voix n'étaient pas encore chargées, on redessine une seule fois.
+  if (autoMode() === "none") {
+    const stop = onVoicesReady(() => { stop(); if (location.hash.startsWith("#/moi")) viewMe(); });
+  }
+
   q("tg-rem").onclick = async () => {
     if (!s.reminderOn) {
       const p = await N.askPermission();
@@ -373,6 +397,19 @@ function viewMe() {
   q("hr").onchange = e => { S.setSetting("reminderHour", +e.target.value); N.scheduleWhileOpen(); q("ics").href = N.reminderIcsUrl(+e.target.value); toast("Heure enregistrée"); };
   q("test-notif").onclick = async () => { const r = await N.testNotification(); if (r !== "granted") toast("Autorise les notifications pour tester"); };
   q("tg-audio").onclick = () => { S.setSetting("audio", !s.audio); viewMe(); };
+  q("vm").onchange = e => { S.setSetting("voiceMode", e.target.value); toast("Voix enregistrée"); viewMe(); };
+  q("test-voix").onclick = async e => {
+    const btn = e.currentTarget, avant = btn.textContent;
+    btn.disabled = true;
+    for (const ex of [{ hy: "Բարեւ, ինչպէս ես", ph: "parev, intchbès es", fr: "Bonjour, comment vas-tu ?" },
+                      { hy: "Շնորհակալ եմ", ph: "chnorhagal em", fr: "Merci" },
+                      { hy: "Ջուր կ'ուզեմ", ph: "tchour g'ouzem", fr: "Je voudrais de l'eau" }]) {
+      btn.textContent = "🔊 " + ex.fr;
+      await dire(ex);
+      await new Promise(r => setTimeout(r, 350));
+    }
+    btn.textContent = avant; btn.disabled = false;
+  };
   q("tg-script").onclick = () => { S.setSetting("script", !s.script); viewMe(); };
   q("goal").onchange = e => { S.setSetting("goal", +e.target.value); toast("Objectif mis à jour"); };
   q("nm2").onchange = e => { if (e.target.value.trim()) { S.setName(e.target.value); toast("Prénom enregistré"); } };
@@ -436,7 +473,7 @@ function promptHtml(p) {
 function wireSpeak(ex) {
   const b = document.getElementById("speak");
   if (!b) return;
-  const go = async () => { b.classList.add("playing"); await speak(ex.item); b.classList.remove("playing"); };
+  const go = async () => { b.classList.add("playing"); await dire(ex.item); b.classList.remove("playing"); };
   b.onclick = go;
   if (ex.prompt.autoplay) setTimeout(go, 250);
 }
@@ -462,7 +499,7 @@ function answered(ok, ex, extra = "") {
   const nx = document.getElementById("next");
   nx.onclick = () => { session.i++; session.answered = false; renderExercise(); };
   nx.focus();
-  if (S.settings().audio && ok && !ex.prompt.isFr) speak(ex.item);
+  if (S.settings().audio && ok && !ex.prompt.isFr) dire(ex.item);
 }
 
 function renderExercise() {
@@ -639,7 +676,7 @@ function renderDialogue() {
 
   // on lit la dernière réplique de l'interlocuteur
   const last = st.before[st.before.length - 1];
-  if (last && S.settings().audio) setTimeout(() => speak(last), 300);
+  if (last && S.settings().audio) setTimeout(() => dire(last), 300);
 
   app.querySelectorAll(".opt").forEach(btn => {
     btn.onclick = () => {
@@ -657,7 +694,7 @@ function renderDialogue() {
         <button class="btn btn-main" id="next">Continuer</button>
       </div>`;
       document.querySelector(".play").appendChild(box.firstElementChild);
-      if (S.settings().audio) speak(st.good);
+      if (S.settings().audio) dire(st.good);
       document.getElementById("next").onclick = () => { session.i++; session.answered = false; renderDialogue(); };
     };
   });
@@ -752,7 +789,7 @@ function renderPairs() {
         s.found.add(card.id); s.sel = null; s.correct++;
         S.grade(card.id, true); vibrate(15);
         const it = s.items.find(x => x.id === card.id);
-        if (it && S.settings().audio) speak(it);
+        if (it && S.settings().audio) dire(it);
         renderPairs();
       } else {
         S.grade(card.id, false);
