@@ -69,7 +69,7 @@ systemctl reload nginx
 ok "Nginx rechargé"
 
 info "Première mise en ligne"
-sudo -u "$APP" -H DOMAIN="$DOMAIN" /usr/local/bin/$APP-deployer deploy main || die "la première mise en ligne a échoué"
+sudo -u "$APP" -H /usr/local/bin/$APP-deployer deploy main || die "la première mise en ligne a échoué"
 ok "site en ligne en HTTP"
 
 info "HTTPS"
