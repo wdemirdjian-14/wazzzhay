@@ -1,0 +1,25 @@
+{
+  "name": "Wazzzhay — apprendre l'arménien",
+  "short_name": "Wazzzhay",
+  "description": "Apprendre l'arménien occidental en français : une leçon par jour, phonétique, jeux et révisions.",
+  "lang": "fr",
+  "dir": "ltr",
+  "start_url": "./?source=pwa",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait",
+  "background_color": "#2b1a16",
+  "theme_color": "#2b1a16",
+  "categories": ["education"],
+  "icons": [
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Leçon du jour", "url": "./#/play/daily" },
+    { "name": "Révisions", "url": "./#/play/review" }
+  ]
+}
