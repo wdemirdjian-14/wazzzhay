@@ -55,7 +55,10 @@ verifier_release() {
            js/audio.js js/notify.js data/content.js icons/icon-192.png; do
     [ -s "$d/$f" ] || die "version incomplète : $f manquant"
   done
-  grep -q "wazzzhay" "$d/index.html" || die "index.html inattendu"
+  # On vérifie que la page charge bien l'application, pas le nom du projet :
+  # le nom s'écrit « Wazzzhay » et un grep sensible à la casse échouait.
+  grep -q "js/app.js" "$d/index.html" || die "index.html inattendu : js/app.js n'y est pas référencé"
+  grep -q "manifest.webmanifest" "$d/index.html" || die "index.html inattendu : manifeste non référencé"
 }
 
 exec 9>"/tmp/$APP-deploy.lock"

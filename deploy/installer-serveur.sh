@@ -30,11 +30,15 @@ command -v nginx >/dev/null || die "Nginx est introuvable."
 command -v git   >/dev/null || die "git est introuvable."
 
 info "Vérification : le domaine $DOMAIN est-il libre ?"
-if grep -rqs "server_name.*\b$DOMAIN\b" /etc/nginx/sites-available /etc/nginx/sites-enabled /etc/nginx/conf.d 2>/dev/null; then
-  grep -rns "server_name.*$DOMAIN" /etc/nginx/ || true
+# Notre propre fichier ne compte pas : ce script doit pouvoir être relancé.
+CONFLIT="$(grep -rls "server_name.*\b$DOMAIN\b" \
+            /etc/nginx/sites-available /etc/nginx/sites-enabled /etc/nginx/conf.d 2>/dev/null \
+          | grep -vE "/(sites-available|sites-enabled)/$APP\$" || true)"
+if [ -n "$CONFLIT" ]; then
+  echo "$CONFLIT"
   die "Ce domaine est déjà servi par un autre site. Rien n'a été modifié."
 fi
-ok "domaine libre"
+[ -f "/etc/nginx/sites-available/$APP" ] && ok "domaine déjà à nous (reprise de l'installation)" || ok "domaine libre"
 
 info "Utilisateur système « $APP »"
 id -u "$APP" >/dev/null 2>&1 || useradd --system --create-home --shell /bin/bash "$APP"
@@ -43,7 +47,10 @@ ok "utilisateur prêt"
 info "Code source dans $APP_DIR"
 mkdir -p /var/www
 if [ -d "$APP_DIR/.git" ]; then
-  sudo -u "$APP" git -C "$APP_DIR" fetch --tags --force origin
+  sudo -u "$APP" git -C "$APP_DIR" fetch --prune --tags --force origin
+  # sans cette ligne, le dossier de travail resterait sur l'ancien commit
+  # et on réinstallerait l'ancien script de déploiement
+  sudo -u "$APP" git -C "$APP_DIR" reset --hard origin/main
 else
   rm -rf "$APP_DIR"
   git clone --quiet "$REPO" "$APP_DIR"
@@ -59,7 +66,11 @@ install -o root -g root -m 755 "$APP_DIR/deploy/deployer.sh" /usr/local/bin/$APP
 ok "déployeur installé"
 
 info "Site Nginx (un seul fichier ajouté)"
-install -o root -g root -m 644 "$APP_DIR/deploy/nginx-wazzzhay.conf" /etc/nginx/sites-available/$APP
+if [ -f "/etc/nginx/sites-available/$APP" ] && grep -q "ssl_certificate" "/etc/nginx/sites-available/$APP"; then
+  echo "   configuration déjà complétée par Certbot : on n'y touche pas"
+else
+  install -o root -g root -m 644 "$APP_DIR/deploy/nginx-wazzzhay.conf" /etc/nginx/sites-available/$APP
+fi
 ln -sfn /etc/nginx/sites-available/$APP /etc/nginx/sites-enabled/$APP
 if ! nginx -t; then
   rm -f /etc/nginx/sites-enabled/$APP
