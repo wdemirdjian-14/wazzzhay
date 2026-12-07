@@ -8,7 +8,8 @@ const SHELL = [
   "./", "./index.html", "./manifest.webmanifest",
   "./css/app.css",
   "./js/app.js", "./js/store.js", "./js/engine.js", "./js/audio.js", "./js/notify.js",
-  "./data/content.js",
+  "./js/db.js", "./js/studio.js",
+  "./data/content.js", "./data/audio.json",
   "./icons/icon.svg", "./icons/icon-192.png", "./icons/icon-512.png"
 ];
 

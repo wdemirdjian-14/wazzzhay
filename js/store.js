@@ -4,7 +4,7 @@
 // téléphone. L'état est aussi recopié dans le Cache pour que le service worker
 // puisse savoir si la leçon du jour est faite (rappels).
 // ============================================================================
-import { ALL_ITEMS, LESSONS } from "../data/content.js";
+import { ALL_ITEMS, LESSONS, ITEM_BY_ID } from "../data/content.js";
 
 const KEY = "wazzzhay.v1";
 const BOXES = [0, 1, 3, 7, 16, 35, 70]; // intervalle en jours selon la boîte (Leitner)
@@ -25,8 +25,9 @@ const daysBetween = (a, b) =>
 function blank() {
   return {
     name: "", createdAt: Date.now(), xp: 0, streak: 0, bestStreak: 0, lastDay: "",
-    days: {}, items: {}, lessons: {}, history: [], games: {},
-    settings: { goal: GOAL_DEFAULT, reminderOn: false, reminderHour: 19, audio: true, script: true, voiceMode: "auto" },
+    days: {}, items: {}, lessons: {}, history: [], games: {}, corrections: {},
+    settings: { goal: GOAL_DEFAULT, reminderOn: false, reminderHour: 19, audio: true, script: true,
+               voiceMode: "auto", studio: false, enregistrePar: "" },
     notifiedOn: ""
   };
 }
@@ -70,6 +71,46 @@ export function setName(n) { S.name = String(n).trim().slice(0, 24); save(); }
 export function setSetting(k, v) { S.settings[k] = v; save(); }
 
 export function reset() { S = blank(); save(); }
+
+// --- corrections du Studio ---------------------------------------------------
+// Un natif peut rectifier la phonétique ou la traduction d'une expression sans
+// toucher au code. On garde la correction à part du contenu livré : l'export du
+// Studio la transmet, et elle est appliquée au démarrage par-dessus content.js.
+export const correction = id => (S.corrections || {})[id] || null;
+export const corrections = () => S.corrections || {};
+
+export function setCorrection(id, patch) {
+  S.corrections = S.corrections || {};
+  if (!patch) { delete S.corrections[id]; }
+  else {
+    const it = ITEM_BY_ID[id];
+    const c = {};
+    if (patch.ph && it && patch.ph !== it.ph) c.ph = patch.ph;
+    if (patch.fr && it && patch.fr !== it.fr) c.fr = patch.fr;
+    if (patch.note) c.note = patch.note;
+    if (Object.keys(c).length) S.corrections[id] = c; else delete S.corrections[id];
+  }
+  save();
+  appliquerCorrections();
+}
+
+/** Recopie les corrections sur les items : tout l'app les voit aussitôt.
+ *  On remet d'abord chaque item corrigé dans sa forme d'origine : sans ça, une
+ *  correction annulée resterait affichée jusqu'au rechargement de la page. */
+export function appliquerCorrections() {
+  for (const it of ALL_ITEMS) {
+    if (it.__ph === undefined) continue;
+    it.ph = it.__ph;
+    it.fr = it.__fr;
+  }
+  for (const [id, c] of Object.entries(S.corrections || {})) {
+    const it = ITEM_BY_ID[id];
+    if (!it) continue;
+    if (it.__ph === undefined) { it.__ph = it.ph; it.__fr = it.fr; }  // formes d'origine
+    if (c.ph) it.ph = c.ph;
+    if (c.fr) it.fr = c.fr;
+  }
+}
 
 export function exportJson() {
   return JSON.stringify({ app: "wazzzhay", version: 1, exportedAt: new Date().toISOString(), data: S }, null, 2);

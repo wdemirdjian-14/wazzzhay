@@ -1,6 +1,6 @@
 # Wazzzhay — apprendre l'arménien 🇦🇲
 
-Application web (PWA) pour apprendre l'**arménien occidental** quand on est francophone :
+Application web (PWA) pour apprendre l'**arménien d'Arménie** (dit aussi arménien *oriental*) quand on est francophone :
 celui des familles arméniennes de France — on dit *parev*, *shnorhagal em*, *inchbès es*.
 
 **En ligne :** https://wazzzhay.walautao.fr
@@ -50,7 +50,7 @@ pas une seule en `hy`. Lire l'arménien avec une voix française donne un résul
 le français ne prononce jamais le `h`, or il est partout en arménien (*հայ*, *հաց*, *շնորհակալ*).
 
 L'app transcrit donc l'écriture arménienne en **orthographe turque** et la fait lire par une
-voix turque. Ce n'est pas un bricolage : l'arménien occidental s'est parlé des siècles durant
+voix turque. Ce n'est pas un bricolage : l'arménien s'est parlé des siècles durant
 dans le même espace que le turc, et l'orthographe turque est phonétique et couvre presque tous
 ses sons.
 
@@ -70,7 +70,7 @@ La transcription est dans `toTurkish()`, `js/audio.js`. Réglages → *Quelle vo
 comparer et de choisir ; si l'appareil a une vraie voix arménienne, elle est préférée d'office.
 
 Ce qui n'existe pas, et pourquoi : il n'y a **aucune base libre d'enregistrements de mots en
-arménien occidental**. Forvo interdit la mise en cache depuis 2019, les voix neuronales libres
+arménien pour débutants**. Forvo interdit la mise en cache depuis 2019, les voix neuronales libres
 (Piper `hy_AM`) sont en arménien **oriental** — elles diraient *barev* au lieu de *parev*.
 
 ## Développement
@@ -103,15 +103,52 @@ Tout est dans **`data/content.js`**. Un item ressemble à ceci :
 { id: "parev", hy: "Բարեւ", ph: "parev", fr: "Bonjour",
   alt: ["salut"],          // autres réponses acceptées
   lit: "bonne lumière",    // traduction littérale (facultatif)
-  tip: "En occidental…" }  // petite astuce affichée après la réponse (facultatif)
+  tip: "En Arménie…" }     // petite astuce affichée après la réponse (facultatif)
 ```
 
 `node test/verifier.mjs` refuse un identifiant en double, un champ manquant, une bonne réponse
 que le correcteur rejetterait, un dialogue mal formé. La même vérification tourne avant chaque
 mise en ligne : une leçon cassée ne part jamais en production.
 
-> Le contenu a été rédigé avec soin (orthographe classique, prononciation occidentale) mais
+> Le contenu a été rédigé avec soin (orthographe réformée, prononciation orientale) mais
 > **n'a pas été relu par un locuteur natif**. Une correction = une ligne dans `data/content.js`.
+
+### Le Studio : enregistrer de vraies voix
+
+La voix turque est un pis-aller honnête, pas une fin. Dès qu'un locuteur prononce un mot,
+**cet enregistrement *est* la bonne prononciation** : il n'y a rien à analyser, il faut le
+garder, le jouer et le faire entrer dans le dépôt.
+
+Le Studio sert à ça. Il s'active dans **Moi → Studio de prononciation → Mode studio**
+(éteint par défaut : le site public ne le montre pas), puis s'ouvre sur `#/studio`.
+
+| | |
+|---|---|
+| 🎙 | enregistre (appui pour démarrer, appui pour arrêter, 8 s maximum), puis se rejoue aussitôt |
+| ▶ | écoute l'enregistrement s'il existe, sinon la synthèse |
+| ✎ | corrige la phonétique, le français, et laisse une note à l'intention de Claude |
+| 🗑 | supprime l'enregistrement local |
+
+Les sons vivent dans **IndexedDB** (`js/db.js`) : ils servent immédiatement dans les leçons,
+sur cet appareil seulement. Un enregistrement a **toujours la priorité sur la synthèse**
+(`speak()` dans `js/audio.js`). Les corrections de texte sont gardées dans le profil et
+appliquées par-dessus `data/content.js` au démarrage — l'original n'est jamais perdu, et
+« Remettre d'origine » le rend tel quel.
+
+**Exporter pour Claude** produit un seul fichier JSON contenant les sons (en base64) et les
+corrections. Pour l'intégrer au dépôt :
+
+```bash
+node tools/importer-audio.mjs ~/Downloads/wazzzhay-studio-2026-12-07.json
+```
+
+Le script écrit `audio/<id>.<ext>`, régénère `data/audio.json` (la table que l'app consulte
+au démarrage) et **affiche** les corrections de texte sans les appliquer : une correction de
+langue se relit avant d'être portée dans `data/content.js`. Relancer le script avec un
+nouvel export complète l'existant. Ensuite : commit, puis déploiement par tag.
+
+> Les `id` des expressions ne changent jamais, même quand le texte change : la progression
+> de l'apprenant et les enregistrements y sont rattachés.
 
 ## Mise en ligne
 

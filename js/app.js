@@ -6,8 +6,11 @@ import { UNITS, LESSONS, DIALOGUES, ALL_ITEMS, ALPHABET } from "../data/content.
 import * as S from "./store.js";
 import { makeSession, makeBlitz, makePairs, checkText, shuffle, norm } from "./engine.js";
 import { initAudio, speak, stopSpeaking, hasArmenianVoice, hasTurkishVoice,
-         audioAvailable, autoMode, toTurkish, voiceNames, onVoicesReady } from "./audio.js";
+         audioAvailable, autoMode, toTurkish, voiceNames, onVoicesReady,
+         chargerEnregistrements, nombreLivres } from "./audio.js";
 import * as N from "./notify.js";
+import { initDb, nombreDeSons } from "./db.js";
+import * as Studio from "./studio.js";
 
 const app = document.getElementById("app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -61,7 +64,7 @@ function viewWelcome() {
     <div class="center stack">
       <div style="font-size:3.6rem">🇦🇲</div>
       <h1>Wa<span style="color:var(--accent)">zzz</span>hay</h1>
-      <p class="muted">Apprendre l'arménien <b>occidental</b> — celui des familles arméniennes de France — en français, 3 minutes par jour.</p>
+      <p class="muted">Apprendre l'arménien <b>d'Arménie</b> — celui qu'on parle à Erevan — en français, 3 minutes par jour.</p>
     </div>
     <div class="card stack">
       <div class="field">
@@ -329,7 +332,7 @@ function viewMe() {
       <p class="muted" style="font-size:.78rem">
         ${hasArmenianVoice() ? "Ton appareil a une voix arménienne : profite." : `Aucun téléphone ne propose de voix arménienne.
         La voix française ne prononce pas le « h », omniprésent en arménien. La <b>voix turque</b> le dit, ainsi que
-        ş, ç, ı — presque tous les sons de l'arménien occidental. Elle lit
+        ş, ç, ı — presque tous les sons de l'arménien d'Arménie. Elle lit
         « Շնորհակալ եմ » comme <i>${esc(toTurkish("Շնորհակալ եմ"))}</i>. Écoute les trois phrases et garde ce qui sonne le mieux.`}
       </p>
       <div class="switch">
@@ -359,6 +362,20 @@ function viewMe() {
     </div>
 
     <div class="card stack flat">
+      <h3>Studio de prononciation</h3>
+      <div class="switch">
+        <span class="lab"><b>Mode studio</b><small>Enregistrer de vraies voix et corriger le contenu</small></span>
+        <button class="toggle ${s.studio ? "on" : ""}" id="tg-studio" aria-label="Activer le mode studio"></button>
+      </div>
+      ${s.studio ? `
+        <a href="#/studio" class="btn btn-main btn-sm" style="width:auto">🎙️ Ouvrir le Studio</a>
+        <p class="muted" style="font-size:.8rem">${nombreDeSons()} son${nombreDeSons() > 1 ? "s" : ""} enregistré${nombreDeSons() > 1 ? "s" : ""} sur cet appareil${nombreLivres() ? `, ${nombreLivres()} livré${nombreLivres() > 1 ? "s" : ""} avec le site` : ""}.
+        Un mot enregistré remplace aussitôt la voix de synthèse dans les leçons.</p>`
+      : `<p class="muted" style="font-size:.8rem">Si un proche prononce les mots, son enregistrement <i>est</i> la bonne
+         prononciation : rien à analyser, il suffit de le garder. Active le mode studio pour t'y mettre.</p>`}
+    </div>
+
+    <div class="card stack flat">
       <h3>Tes données</h3>
       <p class="muted" style="font-size:.85rem">Tout est stocké dans ce navigateur. Sauvegarde le fichier si tu changes de téléphone.</p>
       <div class="grid2">
@@ -370,7 +387,7 @@ function viewMe() {
     </div>
 
     <p class="muted center" style="font-size:.78rem;padding-bottom:10px">
-      Wazzzhay · arménien occidental · contenu et code écrits par <b>Claude</b> (Anthropic) pour ${esc(st.name)}<br>
+      Wazzzhay · arménien d'Arménie (oriental) · contenu et code écrits par <b>Claude</b> (Anthropic) pour ${esc(st.name)}<br>
       <span class="hy">Շնորհակալ եմ 🇦🇲</span>
     </p>
   </div>`;
@@ -401,9 +418,9 @@ function viewMe() {
   q("test-voix").onclick = async e => {
     const btn = e.currentTarget, avant = btn.textContent;
     btn.disabled = true;
-    for (const ex of [{ hy: "Բարեւ, ինչպէս ես", ph: "parev, intchbès es", fr: "Bonjour, comment vas-tu ?" },
-                      { hy: "Շնորհակալ եմ", ph: "chnorhagal em", fr: "Merci" },
-                      { hy: "Ջուր կ'ուզեմ", ph: "tchour g'ouzem", fr: "Je voudrais de l'eau" }]) {
+    for (const ex of [{ hy: "Բարև, ինչպես ես", ph: "barev, intchpes es", fr: "Bonjour, comment vas-tu ?" },
+                      { hy: "Շնորհակալ եմ", ph: "chnorhakal em", fr: "Merci" },
+                      { hy: "Ջուր եմ ուզում", ph: "djour em ouzoum", fr: "Je voudrais de l'eau" }]) {
       btn.textContent = "🔊 " + ex.fr;
       await dire(ex);
       await new Promise(r => setTimeout(r, 350));
@@ -411,6 +428,7 @@ function viewMe() {
     btn.textContent = avant; btn.disabled = false;
   };
   q("tg-script").onclick = () => { S.setSetting("script", !s.script); viewMe(); };
+  q("tg-studio").onclick = () => { S.setSetting("studio", !s.studio); viewMe(); };
   q("goal").onchange = e => { S.setSetting("goal", +e.target.value); toast("Objectif mis à jour"); };
   q("nm2").onchange = e => { if (e.target.value.trim()) { S.setName(e.target.value); toast("Prénom enregistré"); } };
   q("install")?.addEventListener("click", async () => { installEvent?.prompt(); installEvent = null; });
@@ -866,12 +884,25 @@ function startDaily() {
   startSession({ kind: "daily", lessonId: l.id, label: `Leçon du jour · ${l.title}`, emoji: l.emoji, list, again: "#/play/daily" });
 }
 
+// ---------------------------------------------------------------- Studio
+function viewStudio() {
+  if (!S.settings().studio) { location.hash = "#/moi"; return; }
+  app.innerHTML = chrome("moi", Studio.studioHtml());
+  Studio.brancherStudio(app);
+}
+
 // ---------------------------------------------------------------- routeur
+let etaitAuStudio = false;
+
 function route() {
   stopSpeaking();
   if (session?.tick) clearInterval(session.tick);
   const raw = (location.hash || "#/").slice(2);
   const parts = raw.split("/").filter(Boolean);
+
+  // en quittant le Studio, on relâche le micro : pas de pastille rouge qui traîne
+  if (etaitAuStudio && parts[0] !== "studio") { Studio.fermerStudio(); etaitAuStudio = false; }
+  if (parts[0] === "studio") etaitAuStudio = true;
 
   if (!S.hasProfile()) return viewWelcome();
 
@@ -893,6 +924,7 @@ function route() {
     case "alphabet": return viewAlphabet();
     case "jeux": return viewGames();
     case "moi": return viewMe();
+    case "studio": return viewStudio();
     default: return viewHome();
   }
 }
@@ -901,7 +933,17 @@ addEventListener("hashchange", route);
 
 // ---------------------------------------------------------------- démarrage
 initAudio();
+Studio.setRenderer(viewStudio);
+S.appliquerCorrections();            // les corrections du Studio passent avant le contenu livré
 route();
+
+// Les enregistrements réels arrivent en tâche de fond ; dès qu'ils sont là,
+// on redessine si l'écran affiché en dépend.
+(async () => {
+  await Promise.all([initDb(), chargerEnregistrements()]);
+  const h = location.hash || "#/";
+  if (h.startsWith("#/studio") || h.startsWith("#/moi")) route();
+})();
 
 if ("serviceWorker" in navigator) {
   addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
@@ -911,4 +953,4 @@ N.scheduleWhileOpen();
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { N.checkReminder(); N.scheduleWhileOpen(); } });
 
 // Démonstration : rendre quelques fonctions accessibles pour les tests manuels.
-window.__wazzzhay = { S, route };
+window.__wazzzhay = { S, route, Studio };

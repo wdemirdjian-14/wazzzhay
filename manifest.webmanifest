@@ -1,7 +1,7 @@
 {
   "name": "Wazzzhay — apprendre l'arménien",
   "short_name": "Wazzzhay",
-  "description": "Apprendre l'arménien occidental en français : une leçon par jour, phonétique, jeux et révisions.",
+  "description": "Apprendre l'arménien d'Arménie en français : une leçon par jour, phonétique, jeux et révisions.",
   "lang": "fr",
   "dir": "ltr",
   "start_url": "./?source=pwa",

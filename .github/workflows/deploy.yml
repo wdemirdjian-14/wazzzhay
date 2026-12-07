@@ -98,7 +98,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
       - name: Syntaxe des modules
-        run: for f in js/*.js data/*.js sw.js; do node --check "$f" || exit 1; done
+        run: for f in js/*.js data/*.js sw.js tools/*.mjs test/*.mjs; do node --check "$f" || exit 1; done
       - name: Manifeste PWA valide
         run: |
           node --input-type=module -e "
@@ -110,12 +110,15 @@ jobs:
           console.log('manifeste OK :', m.name);"
       - name: Fichiers indispensables présents
         run: |
-          for f in index.html sw.js css/app.css js/app.js data/content.js \
+          for f in index.html sw.js css/app.css js/app.js js/studio.js js/db.js \
+                   data/content.js data/audio.json \
                    icons/icon-192.png icons/icon-512.png icons/apple-touch-icon.png; do
             [ -s "$f" ] || { echo "::error::$f manquant ou vide"; exit 1; }
           done
       - name: Contenu arménien et moteur d'exercices
         run: node test/verifier.mjs
+      - name: Corrections du Studio
+        run: node test/corrections.mjs
 
   tag:
     name: Créer le tag

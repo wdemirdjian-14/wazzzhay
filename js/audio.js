@@ -5,20 +5,73 @@
 // L'app retombait donc sur une voix française, qui ne prononce JAMAIS le « h » —
 // or le h est partout en arménien (հայ, հաց, շնորհակալ). Résultat inécoutable.
 //
-// Solution : faire lire l'arménien par une voix TURQUE. Ce n'est pas un hasard —
-// l'arménien occidental s'est parlé des siècles durant dans le même espace que le
-// turc, et l'orthographe turque est phonétique et couvre presque tous ses sons :
-//     ը → ı     շ → ş     ջ/չ → ç     ճ → c     հ/խ → h     ու → u
-// La voix turque dit « parev », « şnorhagal yem », « çur » : bien plus juste que
-// tout ce qu'une voix française peut produire. L'accent tonique tombe sur la
-// dernière syllabe dans les deux langues, ce qui aide encore.
+// Solution : faire lire l'arménien par une voix TURQUE. L'orthographe turque est
+// phonétique et couvre presque tous les sons de l'arménien d'Arménie :
+//     ը → ı     շ → ş     ջ → c     ճ/չ → ç     հ/խ → h     ու → u     ղ → ğ
+// Et surtout les occlusives sonores de l'oriental tombent pile sur les lettres
+// turques : բ → b, գ → g, դ → d. La voix turque dit « barev », « şnorhakal yem »,
+// « cur » — bien plus juste que tout ce qu'une voix française peut produire.
+// L'accent tonique tombe sur la dernière syllabe dans les deux langues.
+//
+// Un enregistrement réel (Studio) a toujours la priorité sur la synthèse.
 //
 // Modes : "auto" (arménien si disponible, sinon turc, sinon français),
 //         "hy", "tr", "fr".
 // ============================================================================
 
+import { lireSon, aUnSon } from "./db.js";
+
 let voices = [];
 let hyVoice = null, trVoice = null, frVoice = null;
+
+// --- enregistrements de vraies voix ------------------------------------------
+// Deux sources : ceux livrés avec le site (data/audio.json, intégrés au dépôt)
+// et ceux enregistrés sur cet appareil depuis le Studio, pas encore exportés.
+let livres = {};
+
+export async function chargerEnregistrements() {
+  try {
+    const r = await fetch("data/audio.json", { cache: "no-cache" });
+    if (r.ok) livres = await r.json();
+  } catch { /* le fichier peut ne pas exister : ce n'est pas une erreur */ }
+  return Object.keys(livres).length;
+}
+
+export const aEnregistrement = id => !!livres[id] || aUnSon(id);
+export const nombreLivres = () => Object.keys(livres).length;
+
+let element = null;
+let urlCourante = null;
+
+/** Joue l'enregistrement d'un item. Retourne false si aucun n'existe. */
+export async function jouerEnregistrement(id, { rate = 1 } = {}) {
+  let url = livres[id] || null;
+  let aLiberer = false;
+  if (!url) {
+    const son = await lireSon(id);
+    if (son?.blob) { url = URL.createObjectURL(son.blob); aLiberer = true; }
+  }
+  if (!url) return false;
+
+  stopSpeaking();
+  if (!element) element = new Audio();
+  if (urlCourante) { URL.revokeObjectURL(urlCourante); urlCourante = null; }
+  if (aLiberer) urlCourante = url;
+
+  element.src = url;
+  element.playbackRate = rate;
+  return new Promise(resolve => {
+    const fin = () => { element.onended = element.onerror = null; resolve(true); };
+    element.onended = fin;
+    element.onerror = () => { element.onended = element.onerror = null; resolve(false); };
+    element.play().catch(() => resolve(false));
+    setTimeout(fin, 12000);
+  });
+}
+
+export function stopAudio() {
+  try { element?.pause(); } catch { /* ignore */ }
+}
 
 // Les voix arrivent de façon asynchrone : au premier rendu la liste est souvent
 // vide, et l'écran afficherait « aucune voix ». On prévient qui veut le savoir.
@@ -60,26 +113,26 @@ export function autoMode() {
 
 // --- arménien → orthographe turque -------------------------------------------
 const TR = {
-  "ա": "a",  "բ": "p",  "գ": "k",  "դ": "t",  "ե": "e",  "զ": "z",  "է": "e",
-  "ը": "ı",  "թ": "t",  "ժ": "j",  "ի": "i",  "լ": "l",  "խ": "h",  "ծ": "dz",
-  "կ": "g",  "հ": "h",  "ձ": "ts", "ղ": "ğ",  "ճ": "c",  "մ": "m",  "յ": "y",
-  "ն": "n",  "շ": "ş",  "ո": "o",  "չ": "ç",  "պ": "b",  "ջ": "ç",  "ռ": "r",
-  "ս": "s",  "վ": "v",  "տ": "d",  "ր": "r",  "ց": "ts", "ւ": "v",  "փ": "p",
+  "ա": "a",  "բ": "b",  "գ": "g",  "դ": "d",  "ե": "e",  "զ": "z",  "է": "e",
+  "ը": "ı",  "թ": "t",  "ժ": "j",  "ի": "i",  "լ": "l",  "խ": "h",  "ծ": "ts",
+  "կ": "k",  "հ": "h",  "ձ": "dz", "ղ": "ğ",  "ճ": "ç",  "մ": "m",  "յ": "y",
+  "ն": "n",  "շ": "ş",  "ո": "o",  "չ": "ç",  "պ": "p",  "ջ": "c",  "ռ": "r",
+  "ս": "s",  "վ": "v",  "տ": "t",  "ր": "r",  "ց": "ts", "ւ": "v",  "փ": "p",
   "ք": "k",  "օ": "o",  "ֆ": "f"
 };
 const OU = "\u0001", YEV = "\u0002";   // marqueurs internes pour les digrammes
 
 function motEnTurc(mot) {
+  const seul = mot === "և";          // « և » isolé = le mot « et » : se dit « yev »
   let m = mot.toLowerCase().replace(/ու/g, OU).replace(/և/g, YEV);
   let out = "";
   for (let i = 0; i < m.length; i++) {
     const c = m[i];
     if (c === OU)  { out += "u";   continue; }
-    if (c === YEV) { out += "yev"; continue; }
+    if (c === YEV) { out += seul ? "yev" : "ev"; continue; }   // Բարև → barev
     if (i === 0) {                      // en début de mot, trois lettres changent
       if (c === "ե") { out += "ye"; continue; }   // երեք → yerek
       if (c === "ո") { out += "vo"; continue; }   // ոչ   → voç
-      if (c === "յ") { out += "h";  continue; }   // յոգնած → hoknadz
     }
     out += TR[c] ?? (/[a-zçğışöü0-9]/i.test(c) ? c : "");
   }
@@ -112,7 +165,15 @@ function toFrenchish(s) {
  * @param {object} item  { hy, ph }
  * @param {object} opts  { mode: "auto"|"hy"|"tr"|"fr", rate }
  */
-export function speak(item, { mode = "auto", rate } = {}) {
+export async function speak(item, { mode = "auto", rate, sansEnregistrement = false } = {}) {
+  // Une vraie voix passe toujours avant la synthèse.
+  if (!sansEnregistrement && item?.id && aEnregistrement(item.id)) {
+    if (await jouerEnregistrement(item.id)) return true;
+  }
+  return parler(item, { mode, rate });
+}
+
+function parler(item, { mode = "auto", rate } = {}) {
   return new Promise(resolve => {
     if (!("speechSynthesis" in window)) return resolve(false);
     if (!hyVoice && !trVoice && !frVoice) pick();
@@ -143,3 +204,6 @@ export function speak(item, { mode = "auto", rate } = {}) {
 export function stopSpeaking() {
   try { speechSynthesis.cancel(); } catch { /* ignore */ }
 }
+
+/** Force la synthèse vocale, même si un enregistrement existe (pour comparer). */
+export const parlerSynthese = (item, opts) => parler(item, opts);
