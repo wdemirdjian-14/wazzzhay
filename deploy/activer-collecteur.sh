@@ -7,7 +7,7 @@
 #
 # Ce que le script ajoute, et rien d'autre :
 #   · un dossier /var/www/wazzzhay-deploy/partage/sons  (hors releases/)
-#   · un service systemd « wazzzhay-collecteur » sur 127.0.0.1:3102
+#   · un service systemd « wazzzhay-collecteur » sur 127.0.0.1:3103
 #   · deux blocs « location » dans le SEUL fichier Nginx de wazzzhay
 #
 # Il ne touche ni au Nginx des autres sites, ni au pare-feu, ni à Node,
@@ -17,7 +17,8 @@
 set -euo pipefail
 
 APP=wazzzhay
-PORT="${PORT:-3102}"
+DEFAUT=3103               # 3100 à 3102 sont pris par d'autres sites
+PORT="${PORT:-$DEFAUT}"
 UTIL="$APP"
 SONS="/var/www/$APP-deploy/partage/sons"
 ENVDIR="/etc/$APP"
@@ -47,7 +48,7 @@ if ss -ltnH "sport = :$PORT" | grep -q .; then
   if systemctl is-active --quiet "$APP-collecteur"; then
     info "port $PORT déjà utilisé par notre propre service"
   else
-    die "le port $PORT est pris par une autre application. Relance avec : sudo PORT=3103 bash $0"
+    die "le port $PORT est pris par une autre application. Relance avec : PORT=3104 bash $0"
   fi
 else
   ok "port $PORT libre"
@@ -74,7 +75,6 @@ grep -q "^PORT=$PORT$" "$ENVF" || { sed -i "s/^PORT=.*/PORT=$PORT/" "$ENVF"; inf
 
 # --- 4. service systemd --------------------------------------------------
 install -m 644 "$SRC/wazzzhay-collecteur.service" "$UNITE"
-[ "$PORT" = 3102 ] || sed -i "s/3102/$PORT/" "$UNITE"
 systemctl daemon-reload
 systemctl enable --quiet "$APP-collecteur"
 systemctl restart "$APP-collecteur"
@@ -89,7 +89,7 @@ ok "le service répond"
 # --- 5. Nginx -------------------------------------------------------------
 install -d -m 755 /etc/nginx/snippets
 install -m 644 "$SRC/nginx-collecteur.conf" "$SNIPPET"
-[ "$PORT" = 3102 ] || sed -i "s#127.0.0.1:3102#127.0.0.1:$PORT#" "$SNIPPET"
+[ "$PORT" = "$DEFAUT" ] || sed -i "s#127.0.0.1:$DEFAUT#127.0.0.1:$PORT#" "$SNIPPET"
 ok "extrait Nginx : $SNIPPET"
 
 if grep -q "$SNIPPET" "$SITE"; then

@@ -12,6 +12,8 @@
 // Aucune dépendance : Node 20 suffit. Écoute sur 127.0.0.1 uniquement ; c'est
 // Nginx qui l'expose, sous /api/, sur le seul domaine de l'app.
 //
+// Port 3103 : 3100, 3101 et 3102 sont pris par d'autres sites de la machine.
+//
 // Le dossier de publication vit EN DEHORS de releases/ : une mise en ligne
 // bascule un lien symbolique et ne doit pas emporter les sons avec elle.
 // ============================================================================
@@ -20,7 +22,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { readdir, writeFile, rename, unlink, mkdir, stat } from "node:fs/promises";
 import { join, extname } from "node:path";
 
-const PORT    = Number(process.env.PORT || 3102);
+const PORT    = Number(process.env.PORT || 3103);
 const DOSSIER = process.env.DOSSIER || "/var/www/wazzzhay-deploy/partage/sons";
 const CLE     = process.env.CLE_STUDIO || "";
 

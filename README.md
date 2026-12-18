@@ -179,7 +179,8 @@ nouvel export complète l'existant. Ensuite : commit, puis déploiement par tag.
 ## Le collecteur de sons
 
 C'est la seule pièce de wazzzhay qui tourne sur le serveur, et la seule qui écrit :
-`serveur/collecteur.mjs`, 200 lignes, sans aucune dépendance, sur `127.0.0.1:3102`.
+`serveur/collecteur.mjs`, 200 lignes, sans aucune dépendance, sur `127.0.0.1:3103`
+(3100 à 3102 sont pris par d'autres sites de la machine).
 
 ```
 POST   /api/son       {id, type, data(base64), duree, par}   dépose un son

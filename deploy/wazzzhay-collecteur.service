@@ -1,7 +1,7 @@
 # /etc/systemd/system/wazzzhay-collecteur.service
 #
-# Le seul processus de wazzzhay : il reçoit les sons du Studio et les écrit dans
-# le dossier partagé. Le site lui-même reste servi en statique par Nginx.
+# Le seul processus de wazzzhay (127.0.0.1:3103, réglé dans collecteur.env) :
+# il reçoit les sons du Studio et les écrit dans le dossier partagé. Le site lui-même reste servi en statique par Nginx.
 #
 #   systemctl status  wazzzhay-collecteur
 #   journalctl -u wazzzhay-collecteur -n 50
