@@ -35,6 +35,11 @@ async function appel(chemin, { methode = "GET", corps = null, delai = 25000 } = 
     let data = {};
     try { data = await r.json(); } catch { /* réponse non JSON */ }
     if (r.status === 401) return { ok: false, erreur: "clé refusée par le site", cleRefusee: true };
+    // Tant que deploy/activer-collecteur.sh n'a pas tourné, /api/ n'existe pas :
+    // Nginx sert la page et répond 404 ou 405. Autant le dire clairement.
+    if (r.status === 404 || r.status === 405) {
+      return { ok: false, erreur: "l'envoi n'est pas encore installé sur le site", pasInstalle: true };
+    }
     if (!r.ok) return { ok: false, erreur: data.erreur || `le site a répondu ${r.status}`, statut: r.status };
     return { ok: true, ...data };
   } catch (e) {
@@ -66,12 +71,3 @@ export const retirerSon = id => appel(`/api/son/${encodeURIComponent(id)}`, { me
 
 /** Inventaire de ce que le site héberge déjà. */
 export const etatDuSite = () => appel("/api/etat", { delai: 12000 });
-
-/** Le service répond-il ? (sans clé : sert à distinguer « pas installé »
- *  de « clé fausse », pour afficher le bon message dans le Studio.) */
-export async function servicePresent() {
-  try {
-    const r = await fetch(racine() + "/api/sante", { cache: "no-store" });
-    return r.ok;
-  } catch { return false; }
-}
