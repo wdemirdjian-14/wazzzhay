@@ -66,3 +66,4 @@ export async function initDb() { await majCache(); return cacheIds.size; }
 export const aUnSon = id => cacheIds.has(id);
 export const cachePret = () => pret;
 export const nombreDeSons = () => cacheIds.size;
+export const tousLesIds = () => [...cacheIds];   // pour compter ce qui reste à envoyer

@@ -52,7 +52,8 @@ point_current_to() { ln -sfn "$1" "$CURRENT.tmp" && mv -Tf "$CURRENT.tmp" "$CURR
 verifier_release() {
   local d="$1"
   for f in index.html manifest.webmanifest sw.js css/app.css js/app.js js/store.js js/engine.js \
-           js/audio.js js/notify.js data/content.js icons/icon-192.png; do
+           js/audio.js js/notify.js js/db.js js/studio.js js/nuage.js \
+           serveur/collecteur.mjs data/content.js icons/icon-192.png; do
     [ -s "$d/$f" ] || die "version incomplète : $f manquant"
   done
   # On vérifie que la page charge bien l'application, pas le nom du projet :

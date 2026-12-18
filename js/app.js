@@ -9,7 +9,7 @@ import { initAudio, speak, stopSpeaking, hasArmenianVoice, hasTurkishVoice,
          audioAvailable, autoMode, toTurkish, voiceNames, onVoicesReady,
          chargerEnregistrements, nombreLivres } from "./audio.js";
 import * as N from "./notify.js";
-import { initDb, nombreDeSons } from "./db.js";
+import { initDb, nombreDeSons, tousLesIds } from "./db.js";
 import * as Studio from "./studio.js";
 
 const app = document.getElementById("app");
@@ -370,7 +370,10 @@ function viewMe() {
       ${s.studio ? `
         <a href="#/studio" class="btn btn-main btn-sm" style="width:auto">🎙️ Ouvrir le Studio</a>
         <p class="muted" style="font-size:.8rem">${nombreDeSons()} son${nombreDeSons() > 1 ? "s" : ""} enregistré${nombreDeSons() > 1 ? "s" : ""} sur cet appareil${nombreLivres() ? `, ${nombreLivres()} livré${nombreLivres() > 1 ? "s" : ""} avec le site` : ""}.
-        Un mot enregistré remplace aussitôt la voix de synthèse dans les leçons.</p>`
+        Un mot enregistré remplace aussitôt la voix de synthèse dans les leçons.</p>
+        ${attente() ? `<p style="font-size:.8rem;color:var(--accent)"><b>${attente()} son${attente() > 1 ? "s" : ""}</b>
+          ${attente() > 1 ? "ne sont" : "n'est"} pas encore sur le site : ${attente() > 1 ? "ils n'existent" : "il n'existe"}
+          que sur ce téléphone. Ouvre le Studio pour ${attente() > 1 ? "les " : "l'"}envoyer.</p>` : ""}`
       : `<p class="muted" style="font-size:.8rem">Si un proche prononce les mots, son enregistrement <i>est</i> la bonne
          prononciation : rien à analyser, il suffit de le garder. Active le mode studio pour t'y mettre.</p>`}
     </div>
@@ -885,6 +888,9 @@ function startDaily() {
 }
 
 // ---------------------------------------------------------------- Studio
+/** Combien de sons de cet appareil le site n'a pas encore. */
+const attente = () => S.sonsEnAttente(tousLesIds()).length;
+
 function viewStudio() {
   if (!S.settings().studio) { location.hash = "#/moi"; return; }
   app.innerHTML = chrome("moi", Studio.studioHtml());

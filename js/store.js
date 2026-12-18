@@ -25,9 +25,9 @@ const daysBetween = (a, b) =>
 function blank() {
   return {
     name: "", createdAt: Date.now(), xp: 0, streak: 0, bestStreak: 0, lastDay: "",
-    days: {}, items: {}, lessons: {}, history: [], games: {}, corrections: {},
+    days: {}, items: {}, lessons: {}, history: [], games: {}, corrections: {}, sons: {},
     settings: { goal: GOAL_DEFAULT, reminderOn: false, reminderHour: 19, audio: true, script: true,
-               voiceMode: "auto", studio: false, enregistrePar: "" },
+               voiceMode: "auto", studio: false, enregistrePar: "", cleStudio: "", apiBase: "" },
     notifiedOn: ""
   };
 }
@@ -71,6 +71,46 @@ export function setName(n) { S.name = String(n).trim().slice(0, 24); save(); }
 export function setSetting(k, v) { S.settings[k] = v; save(); }
 
 export function reset() { S = blank(); save(); }
+
+// --- journal des sons du Studio ----------------------------------------------
+// Les sons eux-mêmes vivent dans IndexedDB (db.js) ; ici on ne garde que deux
+// dates par son, minuscules, pour savoir ce qui n'est pas encore sur le site.
+// Lire la date depuis IndexedDB obligerait à charger tous les blobs en mémoire
+// (255 × 200 ko) juste pour afficher un compteur : d'où ce journal à part.
+export const journalSons = () => S.sons || {};
+
+/** Un son vient d'être enregistré (ou réenregistré) sur cet appareil. */
+export function noterSon(id, le = Date.now()) {
+  S.sons = S.sons || {};
+  const avant = S.sons[id] || {};
+  // On garde la date du dernier envoi : plus ancienne que « le », elle suffit à
+  // dire qu'un son réenregistré doit repartir.
+  S.sons[id] = { le, envoye: avant.envoye || 0 };
+  save();
+}
+
+/** Le site a accusé réception du son. */
+export function noterEnvoi(id, quand = Date.now()) {
+  S.sons = S.sons || {};
+  S.sons[id] = { ...(S.sons[id] || { le: quand }), envoye: quand };
+  save();
+}
+
+export function oublierSon(id) {
+  if (S.sons && S.sons[id]) { delete S.sons[id]; save(); }
+}
+
+/** Parmi les sons présents sur cet appareil, ceux que le site n'a pas (encore).
+ *  Un son sans entrée au journal est considéré en attente : il a été enregistré
+ *  avant cette version, ou le journal a été perdu — dans le doute on le renvoie,
+ *  le collecteur se contente de le réécrire. Fonction pure, donc testable. */
+export function sonsEnAttente(ids, journal = S.sons || {}) {
+  return [...ids].filter(id => {
+    const j = journal[id];
+    if (!j) return true;
+    return !j.envoye || j.envoye < (j.le || 0);
+  });
+}
 
 // --- corrections du Studio ---------------------------------------------------
 // Un natif peut rectifier la phonétique ou la traduction d'une expression sans

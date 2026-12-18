@@ -2,15 +2,21 @@
 // studio.js — l'atelier : enregistrer de vraies voix et corriger le contenu.
 //
 // Pensé pour avancer « au fil de l'eau » : on enregistre trois mots quand on a
-// cinq minutes, ou vingt d'un coup quand un parent est là. Les enregistrements
-// servent immédiatement dans les leçons sur cet appareil, et l'export les fait
-// entrer dans le dépôt pour qu'ils deviennent la voix du site pour tout le monde.
+// cinq minutes, ou vingt d'un coup quand un parent est là.
+//
+// Un son enregistré est aussitôt utilisé dans les leçons sur cet appareil, puis
+// envoyé au site (nuage.js) pour devenir la voix de tout le monde. Si l'envoi
+// échoue — hors ligne, clé absente — le son reste en attente et le bandeau du
+// haut le dit ; rien ne se perd, on renvoie plus tard. L'export reste là en
+// secours, pour le jour où l'on veut tout confier à Claude d'un coup.
 // ============================================================================
 import { UNITS, LESSONS, ALL_ITEMS } from "../data/content.js";
 import * as S from "./store.js";
 import * as DB from "./db.js";
+import * as Nuage from "./nuage.js";
 import { jouerEnregistrement, parlerSynthese, stopAudio, stopSpeaking,
-         aEnregistrement, nombreLivres } from "./audio.js";
+         aEnregistrement, estPublie, nombreLivres, nombrePublies,
+         chargerEnregistrements } from "./audio.js";
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -23,6 +29,9 @@ let enCours = null;        // id en cours d'enregistrement
 let minuteur = null;
 let rendre = () => {};     // fourni par app.js
 let curseurRecherche = false;   // le redessin ne doit pas voler le focus du champ
+let envoiEnCours = null;        // { fait, total } pendant un envoi groupé
+let messageNuage = "";          // résultat du dernier envoi, affiché dans le bandeau
+let montrerCle = false;         // le champ « clé d'envoi » est replié une fois renseigné
 
 export function setRenderer(fn) { rendre = fn; }
 
@@ -31,6 +40,7 @@ export function fermerStudio() {
   try { enregistreur?.state === "recording" && enregistreur.stop(); } catch { /* ignore */ }
   try { flux?.getTracks().forEach(t => t.stop()); } catch { /* ignore */ }
   flux = null; enregistreur = null; enCours = null;
+  messageNuage = "";        // « 3 sons publiés ✔ » ne doit pas accueillir la visite suivante
   clearInterval(minuteur);
   stopAudio(); stopSpeaking();
 }
@@ -65,6 +75,103 @@ function items() {
   });
 }
 
+// --- envoi au site --------------------------------------------------------------
+/** Les sons de cet appareil que le site n'a pas encore. */
+export const enAttente = () => S.sonsEnAttente(DB.tousLesIds());
+
+/** Envoie un son et note le résultat. Ne lève jamais. */
+async function envoyer1(id) {
+  const son = await DB.lireSon(id);
+  if (!son?.blob) return { ok: false, erreur: "son introuvable sur l'appareil" };
+  const r = await Nuage.envoyerSon(id, son.blob, { duree: son.duree, par: son.par });
+  if (r.ok) S.noterEnvoi(id);
+  return r;
+}
+
+/** Envoie tout ce qui attend, un son après l'autre (le collecteur est limité
+ *  à quelques requêtes par seconde : inutile de le bousculer). */
+async function envoyerTout() {
+  if (envoiEnCours) return;
+  const liste = enAttente();
+  if (!liste.length) return;
+  if (!Nuage.configure()) { montrerCle = true; messageNuage = ""; return rendre(); }
+
+  envoiEnCours = { fait: 0, total: liste.length };
+  messageNuage = "";
+  rendre();
+
+  let reussis = 0, echec = null;
+  for (const id of liste) {
+    const r = await envoyer1(id);
+    if (r.ok) reussis++;
+    else { echec = r; if (r.cleRefusee || r.reseau) break; }   // inutile d'insister
+    envoiEnCours.fait++;
+    if (envoiEnCours.fait % 5 === 0) rendre();
+  }
+  envoiEnCours = null;
+
+  if (reussis) await chargerEnregistrements();   // le site connaît de nouveaux sons
+  const reste = enAttente().length;
+  messageNuage = echec
+    ? `${reussis} envoyé${reussis > 1 ? "s" : ""}, ${reste} en attente — ${echec.erreur}`
+    : `${reussis} son${reussis > 1 ? "s" : ""} publié${reussis > 1 ? "s" : ""} sur le site ✔`;
+  if (echec?.cleRefusee) montrerCle = true;
+  rendre();
+}
+
+function bandeauNuage() {
+  const attente = enAttente().length;
+  const total = DB.nombreDeSons();
+  const pret = Nuage.configure();
+
+  if (envoiEnCours) {
+    return `<div class="st-nuage st-nuage-cours">
+      <b>Envoi en cours… ${envoiEnCours.fait} / ${envoiEnCours.total}</b>
+      <span class="bar" style="margin-top:7px;display:block"><i style="width:${
+        Math.round((envoiEnCours.fait / envoiEnCours.total) * 100)}%"></i></span></div>`;
+  }
+
+  const msg = messageNuage ? `<div class="st-nuage-msg">${esc(messageNuage)}</div>` : "";
+
+  if (!total) {
+    return `<div class="st-nuage">Aucun son sur cet appareil pour l'instant. Enregistre un mot :
+      il partira tout seul sur le site.${msg}</div>`;
+  }
+  if (attente === 0) {
+    return `<div class="st-nuage st-nuage-ok"><b>Tout est sur le site ✔</b>
+      <div class="st-nuage-msg">${total > 1
+        ? `Les ${total} sons de cet appareil sont publiés : tout le monde les entend.`
+        : "Le son de cet appareil est publié : tout le monde l'entend."}</div></div>`;
+  }
+  if (!pret) {
+    return `<div class="st-nuage st-nuage-alerte">
+      <b>${attente} son${attente > 1 ? "s" : ""} n'${attente > 1 ? "existent" : "existe"} que sur ce téléphone</b>
+      <div class="st-nuage-msg">Sans la clé d'envoi, ${attente > 1 ? "ils ne sont" : "il n'est"} ni sur le site,
+      ni sauvegardé${attente > 1 ? "s" : ""} : vider le navigateur ${attente > 1 ? "les" : "le"} perdrait.
+      Renseigne la clé ci-dessous, ou exporte le fichier pour Claude.</div>${msg}</div>`;
+  }
+  return `<div class="st-nuage st-nuage-alerte">
+    <b>${attente} son${attente > 1 ? "s" : ""} pas encore sur le site</b>
+    <div class="st-nuage-msg">Encore sur ce téléphone seulement.</div>
+    <button class="btn btn-main btn-sm" id="st-envoyer" style="width:auto;margin-top:8px">⬆︎ Envoyer maintenant</button>
+    ${msg}</div>`;
+}
+
+function champCle() {
+  const pret = Nuage.configure();
+  if (pret && !montrerCle) {
+    return `<p class="muted" style="font-size:.78rem">Clé d'envoi enregistrée ·
+      <a href="#" id="st-chcle">la changer</a></p>`;
+  }
+  return `<div class="field">
+    <label for="st-cle">Clé d'envoi ${pret ? "(remplacer)" : "(donnée par le serveur, une seule fois)"}</label>
+    <input id="st-cle" class="answer" type="password" autocomplete="off" autocapitalize="none"
+           spellcheck="false" placeholder="colle la clé ici">
+    <p class="muted" style="font-size:.74rem;margin-top:4px">Elle reste dans ce téléphone et n'autorise
+    qu'une chose : déposer des sons sur wazzzhay.</p>
+  </div>`;
+}
+
 // --- affichage ----------------------------------------------------------------
 export function studioHtml() {
   const liste = items();
@@ -85,6 +192,7 @@ export function studioHtml() {
 
   return `<div class="stack">
     <div class="row"><a href="#/moi" class="btn btn-ghost btn-sm">‹ Retour</a></div>
+    ${bandeauNuage()}
     <div>
       <h1>Studio 🎙️</h1>
       <p class="muted" style="font-size:.88rem">Enregistre la vraie prononciation. Un mot enregistré remplace
@@ -99,18 +207,22 @@ export function studioHtml() {
         </div>
         <div class="center"><span class="score">${pct}%</span></div>
       </div>
-      ${nombreLivres() ? `<p class="muted" style="font-size:.8rem">Dont ${nombreLivres()} livré${nombreLivres() > 1 ? "s" : ""} avec le site.</p>` : ""}
+      ${nombrePublies() || nombreLivres() ? `<p class="muted" style="font-size:.8rem">Dont ${
+        [nombrePublies() ? `${nombrePublies()} publié${nombrePublies() > 1 ? "s" : ""} sur le site` : "",
+         nombreLivres() ? `${nombreLivres()} livré${nombreLivres() > 1 ? "s" : ""} avec l'application` : ""
+        ].filter(Boolean).join(" et ")}.</p>` : ""}
       <div class="field">
         <label for="st-par">Qui enregistre ? (noté avec chaque son)</label>
         <input id="st-par" class="answer" placeholder="Papa, Mamig, moi…" value="${esc(parDefaut)}" maxlength="30">
       </div>
+      ${champCle()}
       <div class="grid2">
-        <button class="btn btn-main btn-sm" id="st-export" style="width:auto">⬆︎ Exporter pour Claude</button>
+        <button class="btn btn-ghost btn-sm" id="st-export" style="width:auto">⬆︎ Exporter pour Claude</button>
         <button class="btn btn-ghost btn-sm" id="st-import" style="width:auto">⬇︎ Importer</button>
       </div>
       <input type="file" id="st-fichier" accept="application/json,.json" hidden>
-      <p class="muted" style="font-size:.78rem">L'export contient les sons et tes corrections. Donne le fichier
-      à Claude : il les intègre au dépôt et ils deviennent la voix du site pour de bon.</p>
+      <p class="muted" style="font-size:.78rem">Les sons partent sur le site tout seuls. L'export, lui, emporte
+      aussi tes corrections de texte : donne le fichier à Claude pour qu'il les relise.</p>
     </div>
 
     <div class="card stack flat">
@@ -179,6 +291,22 @@ export function brancherStudio(racine) {
   });
   $("#st-par").onchange = e => S.setSetting("enregistrePar", e.target.value.trim());
   $("#st-export").onclick = () => exporter();
+  $("#st-envoyer") && ($("#st-envoyer").onclick = () => envoyerTout());
+  $("#st-chcle") && ($("#st-chcle").onclick = ev => { ev.preventDefault(); montrerCle = true; rendre(); });
+  if ($("#st-cle")) {
+    const valider = e => {
+      const v = e.target.value.trim();
+      if (!v) return;
+      S.setSetting("cleStudio", v);
+      montrerCle = false;
+      messageNuage = "";
+      toast("Clé enregistrée");
+      rendre();
+      if (enAttente().length) envoyerTout();     // on rattrape le retard aussitôt
+    };
+    $("#st-cle").onchange = valider;
+    $("#st-cle").onkeydown = e => { if (e.key === "Enter") valider(e); };
+  }
   $("#st-import").onclick = () => $("#st-fichier").click();
   $("#st-fichier").onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
@@ -212,9 +340,20 @@ export function brancherStudio(racine) {
             return rendre();
           }
           case "reset": S.setCorrection(id, null); toast("Remis d'origine"); return rendre();
-          case "del":
-            if (!confirm("Supprimer cet enregistrement ?")) return;
-            await DB.supprimerSon(id); toast("Son supprimé"); return rendre();
+          case "del": {
+            const surLeSite = estPublie(id);
+            if (!confirm(surLeSite
+              ? "Supprimer cet enregistrement, ici et sur le site ?"
+              : "Supprimer cet enregistrement ?")) return;
+            await DB.supprimerSon(id);
+            S.oublierSon(id);
+            if (surLeSite) {
+              const r = await Nuage.retirerSon(id);
+              if (r.ok) await chargerEnregistrements();
+              toast(r.ok ? "Son supprimé, ici et sur le site" : "Supprimé ici — le site a refusé : " + r.erreur);
+            } else toast("Son supprimé");
+            return rendre();
+          }
         }
       };
     });
@@ -250,12 +389,22 @@ async function basculerEnregistrement(it) {
       const blob = new Blob(morceaux, { type: enregistreur.mimeType || "audio/mp4" });
       enCours = null; enregistreur = null;
       if (blob.size < 900) { toast("Trop court — réessaie"); return rendre(); }
-      await DB.mettreSon(it.id, blob, {
-        duree: (Date.now() - t0) / 1000, par: S.settings().enregistrePar || ""
-      });
+      const duree = (Date.now() - t0) / 1000;
+      const par = S.settings().enregistrePar || "";
+      await DB.mettreSon(it.id, blob, { duree, par });
+      S.noterSon(it.id);
       toast("Enregistré ✔");
       rendre();
       setTimeout(() => jouerEnregistrement(it.id), 250);   // on se réécoute aussitôt
+
+      // Envoi au site en arrière-plan : on n'attend pas pour continuer à
+      // enregistrer. En cas d'échec le son reste en attente, le bandeau le dira.
+      if (Nuage.configure()) {
+        const r = await Nuage.envoyerSon(it.id, blob, { duree, par });
+        if (r.ok) { S.noterEnvoi(it.id); await chargerEnregistrements(); }
+        else messageNuage = `« ${it.fr} » pas encore sur le site — ${r.erreur}`;
+        if (enCours === null) rendre();     // sauf si on est déjà reparti enregistrer
+      }
     };
     enregistreur.start();
     enCours = it.id;
@@ -317,6 +466,7 @@ async function importer(texte) {
     const bin = Uint8Array.from(atob(a.data), ch => ch.charCodeAt(0));
     await DB.mettreSon(id, new Blob([bin], { type: a.type || "audio/mp4" }),
                        { duree: a.duree, par: a.par });
+    S.noterSon(id);          // restauré ici : le site ne l'a pas forcément
     n++;
   }
   return n;

@@ -1,0 +1,45 @@
+# /etc/systemd/system/wazzzhay-collecteur.service
+#
+# Le seul processus de wazzzhay : il reçoit les sons du Studio et les écrit dans
+# le dossier partagé. Le site lui-même reste servi en statique par Nginx.
+#
+#   systemctl status  wazzzhay-collecteur
+#   journalctl -u wazzzhay-collecteur -n 50
+#
+# Le service démarre le fichier de la version EN LIGNE (lien « current ») : si
+# serveur/collecteur.mjs change, il faut un « systemctl restart » après la mise
+# en ligne. Les sons déjà publiés, eux, ne bougent pas.
+
+[Unit]
+Description=wazzzhay — collecteur des sons du Studio
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=wazzzhay
+Group=wazzzhay
+EnvironmentFile=/etc/wazzzhay/collecteur.env
+ExecStart=/usr/bin/node /var/www/wazzzhay-deploy/current/serveur/collecteur.mjs
+Restart=on-failure
+RestartSec=3
+
+# Cloisonnement : le service ne peut écrire que le dossier des sons.
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=no
+ReadWritePaths=/var/www/wazzzhay-deploy/partage/sons
+MemoryMax=192M
+TasksMax=32
+
+[Install]
+WantedBy=multi-user.target

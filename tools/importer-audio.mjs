@@ -2,10 +2,17 @@
 // =============================================================================
 // importer-audio.mjs — faire entrer dans le dépôt les sons enregistrés au Studio.
 //
-//   node tools/importer-audio.mjs ~/Downloads/wazzzhay-studio-2026-12-07.json
+// Deux provenances possibles :
 //
-// L'export du Studio contient les enregistrements (en base64) et les corrections
-// de phonétique ou de traduction. Ce script :
+//   node tools/importer-audio.mjs ~/Downloads/wazzzhay-studio-2026-12-07.json
+//   node tools/importer-audio.mjs --du-site            (les sons déjà publiés)
+//
+// « --du-site » télécharge ce que le collecteur héberge sur wazzzhay.walautao.fr :
+// depuis que le Studio envoie les sons tout seul, c'est la voie normale, et il
+// n'y a plus de fichier à se transmettre. L'export reste utile pour les
+// corrections de texte, qu'il est le seul à contenir.
+//
+// Dans les deux cas, ce script :
 //   1. écrit chaque son dans audio/<id>.<ext> ;
 //   2. régénère data/audio.json, la table que l'app consulte au démarrage ;
 //   3. affiche les corrections à reporter dans data/content.js (il n'y touche pas :
@@ -27,22 +34,62 @@ const EXTENSIONS = {
 };
 const extension = type => EXTENSIONS[String(type).split(";")[0].trim()] || "m4a";
 
+const TYPES_PAR_EXT = {
+  m4a: "audio/mp4", mp3: "audio/mpeg", aac: "audio/aac",
+  webm: "audio/webm", ogg: "audio/ogg", wav: "audio/wav"
+};
+
+/** Récupère les sons publiés par le collecteur. Pas de clé : /sons/ est public. */
+async function depuisLeSite(base) {
+  const racine = base.replace(/\/+$/, "");
+  console.log(`Lecture de ${racine}/sons/index.json`);
+  const r = await fetch(`${racine}/sons/index.json`, { cache: "no-store" });
+  if (!r.ok) throw new Error(`le site a répondu ${r.status}`);
+  const { sons = {}, maj } = await r.json();
+  const ids = Object.keys(sons);
+  if (!ids.length) throw new Error("le site n'héberge aucun son pour l'instant");
+  console.log(`${ids.length} son(s) publié(s)${maj ? `, inventaire du ${maj}` : ""}\n`);
+
+  const audio = {};
+  for (const [id, s] of Object.entries(sons)) {
+    const u = `${racine}/sons/${encodeURIComponent(s.f)}?v=${s.le || 0}`;
+    const rep = await fetch(u, { cache: "no-store" });
+    if (!rep.ok) { console.warn(`  ! ${id} : téléchargement impossible (${rep.status})`); continue; }
+    const buf = Buffer.from(await rep.arrayBuffer());
+    audio[id] = {
+      type: TYPES_PAR_EXT[s.f.split(".").pop()] || "audio/mp4",
+      duree: 0, par: "", data: buf.toString("base64")
+    };
+  }
+  return { app: "wazzzhay", format: 1, exporte: new Date().toISOString(), corrections: {}, audio };
+}
+
 const fichier = process.argv[2];
 if (!fichier) {
   console.error("Usage : node tools/importer-audio.mjs <export-du-studio.json>");
+  console.error("    ou node tools/importer-audio.mjs --du-site [https://wazzzhay.walautao.fr]");
   process.exit(2);
 }
 
 let paquet;
-try {
-  paquet = JSON.parse(readFileSync(fichier, "utf8"));
-} catch (e) {
-  console.error("✘ Fichier illisible :", e.message);
-  process.exit(1);
-}
-if (paquet.app !== "wazzzhay" || !paquet.format) {
-  console.error("✘ Ce n'est pas un export du Studio Wazzzhay.");
-  process.exit(1);
+if (fichier === "--du-site") {
+  try {
+    paquet = await depuisLeSite(process.argv[3] || "https://wazzzhay.walautao.fr");
+  } catch (e) {
+    console.error("✘ Impossible de récupérer les sons du site :", e.message);
+    process.exit(1);
+  }
+} else {
+  try {
+    paquet = JSON.parse(readFileSync(fichier, "utf8"));
+  } catch (e) {
+    console.error("✘ Fichier illisible :", e.message);
+    process.exit(1);
+  }
+  if (paquet.app !== "wazzzhay" || !paquet.format) {
+    console.error("✘ Ce n'est pas un export du Studio Wazzzhay.");
+    process.exit(1);
+  }
 }
 
 // --- les items existent-ils vraiment ? ---------------------------------------

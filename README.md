@@ -127,16 +127,42 @@ Le Studio sert à ça. Il s'active dans **Moi → Studio de prononciation → Mo
 | 🎙 | enregistre (appui pour démarrer, appui pour arrêter, 8 s maximum), puis se rejoue aussitôt |
 | ▶ | écoute l'enregistrement s'il existe, sinon la synthèse |
 | ✎ | corrige la phonétique, le français, et laisse une note à l'intention de Claude |
-| 🗑 | supprime l'enregistrement local |
+| 🗑 | supprime l'enregistrement, ici et sur le site |
 
-Les sons vivent dans **IndexedDB** (`js/db.js`) : ils servent immédiatement dans les leçons,
-sur cet appareil seulement. Un enregistrement a **toujours la priorité sur la synthèse**
-(`speak()` dans `js/audio.js`). Les corrections de texte sont gardées dans le profil et
-appliquées par-dessus `data/content.js` au démarrage — l'original n'est jamais perdu, et
-« Remettre d'origine » le rend tel quel.
+Les corrections de texte sont gardées dans le profil et appliquées par-dessus
+`data/content.js` au démarrage — l'original n'est jamais perdu, et « Remettre d'origine »
+le rend tel quel.
 
-**Exporter pour Claude** produit un seul fichier JSON contenant les sons (en base64) et les
-corrections. Pour l'intégrer au dépôt :
+### Où vit un son, et comment il devient la voix du site
+
+Un son enregistré traverse trois endroits, du plus proche au plus partagé :
+
+| Où | Quoi | Pour qui |
+|---|---|---|
+| **IndexedDB** (`js/db.js`) | la prise telle qu'elle sort du micro | cet appareil, tout de suite |
+| **`/sons/`** sur le serveur | déposé par le collecteur, listé dans `sons/index.json` | tout le monde, en quelques secondes |
+| **`audio/`** dans le dépôt | intégré à une version du site | tout le monde, même site injoignable |
+
+`js/audio.js` les consulte dans cet ordre et s'arrête au premier trouvé ; la synthèse turque
+n'est que le dernier recours. La copie locale passe avant le site pour qu'on s'entende même
+quand l'envoi a échoué.
+
+**L'envoi est automatique.** Dès qu'un son est enregistré, il part vers `/api/son`. S'il
+n'arrive pas — hors ligne, clé absente, service arrêté — il reste en attente et le bandeau
+du Studio le dit, avec un bouton pour tout renvoyer. Rien n'est perdu en route.
+
+La **clé d'envoi** se saisit une fois dans le Studio ; elle reste dans le téléphone et
+n'autorise qu'une chose : déposer ou retirer un son sur ce site. Elle est créée par
+`deploy/activer-collecteur.sh`, qui l'affiche une seule fois.
+
+Pour faire entrer dans le dépôt ce que le site héberge déjà :
+
+```bash
+node tools/importer-audio.mjs --du-site
+```
+
+**Exporter pour Claude** reste utile : c'est le seul fichier qui emporte aussi les
+corrections de texte, et il dépanne quand le collecteur n'est pas installé.
 
 ```bash
 node tools/importer-audio.mjs ~/Downloads/wazzzhay-studio-2026-12-07.json
@@ -150,10 +176,44 @@ nouvel export complète l'existant. Ensuite : commit, puis déploiement par tag.
 > Les `id` des expressions ne changent jamais, même quand le texte change : la progression
 > de l'apprenant et les enregistrements y sont rattachés.
 
+## Le collecteur de sons
+
+C'est la seule pièce de wazzzhay qui tourne sur le serveur, et la seule qui écrit :
+`serveur/collecteur.mjs`, 200 lignes, sans aucune dépendance, sur `127.0.0.1:3102`.
+
+```
+POST   /api/son       {id, type, data(base64), duree, par}   dépose un son
+DELETE /api/son/<id>                                         le retire
+GET    /api/etat                                             l'inventaire
+GET    /api/sante                                            sans clé, pour le contrôle
+```
+
+Il écrit dans `/var/www/wazzzhay-deploy/partage/sons/`, **en dehors de `releases/`** : une
+mise en ligne bascule un lien symbolique et ne doit pas emporter les sons avec elle. Nginx
+sert ce dossier sous `/sons/`.
+
+Ce qu'il refuse, parce que le serveur héberge seize autres sites : une clé absente ou fausse
+(comparaison à durée constante), un identifiant qui n'a pas la forme attendue, un type qui
+n'est pas audio, un corps de plus de 600 ko, plus de 600 fichiers ou 80 Mo au total, et plus
+d'une soixantaine de requêtes par minute. `test/sons.mjs` lance le service pour de vrai dans
+un dossier temporaire et vérifie chacun de ces refus.
+
+**Installation, une seule fois, en root :**
+
+```bash
+sudo bash /var/www/wazzzhay-deploy/current/deploy/activer-collecteur.sh
+```
+
+Le script crée le dossier, le service systemd et la clé, ajoute un `include` dans le seul
+fichier Nginx de wazzzhay (avec sauvegarde datée et retour en arrière si `nginx -t` refuse),
+puis affiche la clé à recopier dans le Studio. `deploy/desactiver-collecteur.sh` défait tout
+et conserve les sons. Si `serveur/collecteur.mjs` change, il faut un
+`sudo systemctl restart wazzzhay-collecteur` après la mise en ligne.
+
 ## Mise en ligne
 
-Hébergé sur le VPS IONOS partagé (Nginx sert directement les fichiers : aucun port applicatif,
-aucun processus à surveiller, aucune base de données).
+Hébergé sur le VPS IONOS partagé (Nginx sert directement les fichiers du site : le seul
+processus est le collecteur ci-dessus, et il n'y a aucune base de données).
 
 **Installation, une seule fois, en root sur le serveur :**
 

@@ -25,32 +25,57 @@ let voices = [];
 let hyVoice = null, trVoice = null, frVoice = null;
 
 // --- enregistrements de vraies voix ------------------------------------------
-// Deux sources : ceux livrés avec le site (data/audio.json, intégrés au dépôt)
-// et ceux enregistrés sur cet appareil depuis le Studio, pas encore exportés.
-let livres = {};
+// Trois sources, de la plus fraîche à la plus ancienne :
+//   1. cet appareil      — IndexedDB, ce qu'on vient d'enregistrer au Studio
+//   2. le site           — sons/index.json, déposés par le collecteur, pour tous
+//   3. le dépôt          — data/audio.json, intégrés à une version du site
+// La 1 passe avant la 2 : si l'envoi au site a échoué, on entend quand même sa
+// propre voix. La 3 est le filet : elle fonctionne même site injoignable.
+let livres = {};      // data/audio.json  -> { id: "chemin" }
+let publies = {};     // sons/index.json  -> { id: { f, o, le } }
 
-export async function chargerEnregistrements() {
+async function charger(url, defaut = {}) {
   try {
-    const r = await fetch("data/audio.json", { cache: "no-cache" });
-    if (r.ok) livres = await r.json();
-  } catch { /* le fichier peut ne pas exister : ce n'est pas une erreur */ }
-  return Object.keys(livres).length;
+    const r = await fetch(url, { cache: "no-cache" });
+    if (r.ok) return await r.json();
+  } catch { /* fichier absent ou hors ligne : ce n'est pas une erreur */ }
+  return defaut;
 }
 
-export const aEnregistrement = id => !!livres[id] || aUnSon(id);
+export async function chargerEnregistrements() {
+  const [a, b] = await Promise.all([
+    charger("data/audio.json"),
+    charger("sons/index.json", { sons: {} })
+  ]);
+  livres = a || {};
+  publies = (b && b.sons) || {};
+  return Object.keys(livres).length + Object.keys(publies).length;
+}
+
+/** Adresse publique d'un son déposé. « ?v » : un réenregistrement doit
+ *  remplacer la version en cache du téléphone, à nom de fichier identique. */
+const urlPubliee = id => {
+  const s = publies[id];
+  return s ? `sons/${encodeURIComponent(s.f)}?v=${s.le || 0}` : null;
+};
+
+export const aEnregistrement = id => aUnSon(id) || !!publies[id] || !!livres[id];
+export const estPublie = id => !!publies[id];
 export const nombreLivres = () => Object.keys(livres).length;
+export const nombrePublies = () => Object.keys(publies).length;
 
 let element = null;
 let urlCourante = null;
 
 /** Joue l'enregistrement d'un item. Retourne false si aucun n'existe. */
 export async function jouerEnregistrement(id, { rate = 1 } = {}) {
-  let url = livres[id] || null;
+  let url = null;
   let aLiberer = false;
-  if (!url) {
+  if (aUnSon(id)) {
     const son = await lireSon(id);
     if (son?.blob) { url = URL.createObjectURL(son.blob); aLiberer = true; }
   }
+  if (!url) url = urlPubliee(id) || livres[id] || null;
   if (!url) return false;
 
   stopSpeaking();

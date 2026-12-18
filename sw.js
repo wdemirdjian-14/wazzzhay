@@ -8,7 +8,7 @@ const SHELL = [
   "./", "./index.html", "./manifest.webmanifest",
   "./css/app.css",
   "./js/app.js", "./js/store.js", "./js/engine.js", "./js/audio.js", "./js/notify.js",
-  "./js/db.js", "./js/studio.js",
+  "./js/db.js", "./js/studio.js", "./js/nuage.js",
   "./data/content.js", "./data/audio.json",
   "./icons/icon.svg", "./icons/icon-192.png", "./icons/icon-512.png"
 ];
@@ -31,6 +31,41 @@ self.addEventListener("fetch", e => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
+
+  // Le collecteur de sons n'est jamais mis en cache : ses réponses dépendent de
+  // la clé envoyée et doivent être fraîches.
+  if (url.pathname.startsWith("/api/")) return;
+
+  // L'inventaire des sons publiés : réseau d'abord, pour qu'un son déposé il y
+  // a dix secondes s'entende tout de suite. Le cache ne sert qu'hors ligne.
+  if (url.pathname === "/sons/index.json") {
+    e.respondWith((async () => {
+      try {
+        const net = await fetch(req);
+        if (net && net.ok) { const c = await caches.open(CACHE); c.put(req, net.clone()); }
+        return net;
+      } catch {
+        return (await caches.match(req)) || new Response('{"sons":{}}', { headers: { "Content-Type": "application/json" } });
+      }
+    })());
+    return;
+  }
+
+  // Les sons publiés portent « ?v=<date> » : un réenregistrement change
+  // l'adresse, donc ici on compare l'URL entière (pas de « ignoreSearch »,
+  // qui servirait l'ancienne prise de vue du même mot).
+  if (url.pathname.startsWith("/sons/")) {
+    e.respondWith((async () => {
+      const cached = await caches.match(req);
+      if (cached) return cached;
+      try {
+        const net = await fetch(req);
+        if (net && net.ok) { const c = await caches.open(CACHE); c.put(req, net.clone()); }
+        return net;
+      } catch { return Response.error(); }
+    })());
+    return;
+  }
 
   // Pages : réseau d'abord, cache en secours (mode avion).
   if (req.mode === "navigate" || (req.headers.get("accept") || "").includes("text/html")) {
